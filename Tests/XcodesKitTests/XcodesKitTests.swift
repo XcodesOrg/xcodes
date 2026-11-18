@@ -57,18 +57,18 @@ final class XcodesKitTests: XCTestCase {
             throw XCTSkip("Set XCODES_ARCHIVE_SMOKE_ARIA2 to the aria2c executable for this smoke test.")
         }
         try await installFromArchiveSmokeServer(
-            format: "aea", downloader: .aria2(aria2), experimentalUnxip: true
+            format: "aea", downloader: .aria2(aria2), experimentalUnxip: true, shouldExpandXipInplace: true
         )
     }
 
     func test_InstallDownloadedXIPUsingURLSession() async throws {
         try await installFromArchiveSmokeServer(
-            format: "xip", downloader: .urlSession, experimentalUnxip: false
+            format: "xip", downloader: .urlSession, experimentalUnxip: false, shouldExpandXipInplace: true
         )
     }
 
     private func installFromArchiveSmokeServer(
-        format: String, downloader: Downloader, experimentalUnxip: Bool
+        format: String, downloader: Downloader, experimentalUnxip: Bool, shouldExpandXipInplace: Bool
     ) async throws {
         let environment = ProcessInfo.processInfo.environment
         guard let server = environment["XCODES_ARCHIVE_SMOKE_URL"].flatMap(URL.init(string:)),
@@ -109,7 +109,7 @@ final class XcodesKitTests: XCTestCase {
         if url.pathExtension == "xip" {
             Current.shell.unxip = XcodesShell().unxip
         } else {
-            Current.shell.unxip = { _ in throw XcodesKitError("AEA must bypass xip") }
+            Current.shell.unxip = { _, _ in throw XcodesKitError("AEA must bypass xip") }
         }
         Current.shell.isatty = { false }
         let list = XcodeList()
@@ -121,7 +121,7 @@ final class XcodesKitTests: XCTestCase {
         do {
             let installed = try await installer.install(
                 .version("27.3 Beta"), dataSource: .xcodeReleases, downloader: downloader,
-                destination: destination, experimentalUnxip: experimentalUnxip, emptyTrash: true, noSuperuser: true
+                destination: destination, experimentalUnxip: experimentalUnxip, shouldExpandXipInplace: shouldExpandXipInplace, emptyTrash: true, noSuperuser: true
             )
             XCTAssertFalse(expectDamagedXIP, "Expected the damaged XIP to be rejected")
             XCTAssertEqual(installed.path, expectedApp)
