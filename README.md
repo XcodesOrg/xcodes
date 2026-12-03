@@ -179,6 +179,7 @@ Read [the proposal](/XCODE_VERSION.md) of `.xcode-version`.
 - `install <version>`: Download and install a specific version of Xcode
 - `installed`: List the versions of Xcode that are installed
 - `list`: List all versions of Xcode that are available to install
+- [`runtimes`](#install-runtimes-): List simulator runtimes available to install
 - `select`: Change the selected Xcode
 - `uninstall`: Uninstall a specific version of Xcode
 - `update`: Update the list of available versions of Xcode
