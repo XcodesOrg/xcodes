@@ -418,7 +418,7 @@ public final class XcodeInstaller: Sendable {
                         if emptyTrash {
                             try Current.files.removeItem(at: archiveURL)
                         } else {
-                            try Current.files.trashItem(at: archiveURL)
+                            try self.trashItem(at: archiveURL)
                         }
                     }
                 ) { step in
@@ -478,7 +478,7 @@ public final class XcodeInstaller: Sendable {
 
         let result = try XcodesKit.XcodeUninstallService(
             removeItem: { url in try Current.files.removeItem(at: url) },
-            trashItem: { url in try Current.files.trashItem(at: url) }
+            trashItem: { url in try self.trashItem(at: url) }
         ).uninstall(installedXcode, emptyTrash: emptyTrash)
 
         if let trashURL = result.trashURL {
@@ -487,6 +487,30 @@ public final class XcodeInstaller: Sendable {
             Current.logging.log("Xcode \(installedXcode.version.appleDescription) deleted".green)
         }
         Current.shell.exit(0)
+    }
+
+    /// Moves an item to the Trash. Under sudo, FileManager would use root's Trash (/var/root/.Trash),
+    /// which the user can't see or empty, so the item goes to the invoking user's Trash instead.
+    @discardableResult
+    private func trashItem(at url: URL) throws -> URL {
+        guard Current.shell.isRoot(),
+              let user = Current.shell.env("SUDO_USER"),
+              let userTrash = FileManager.default.homeDirectory(forUser: user)?.appendingPathComponent(".Trash"),
+              Current.files.fileExists(atPath: userTrash.path)
+        else {
+            return try Current.files.trashItem(at: url)
+        }
+
+        var destination = userTrash.appendingPathComponent(url.lastPathComponent)
+        var copyNumber = 2
+        while Current.files.fileExists(atPath: destination.path) {
+            destination = userTrash
+                .appendingPathComponent("\(url.deletingPathExtension().lastPathComponent) \(copyNumber)")
+                .appendingPathExtension(url.pathExtension)
+            copyNumber += 1
+        }
+        try Current.files.moveItem(at: url, to: destination)
+        return destination
     }
 
     func update(dataSource: DataSource) async throws -> [Xcode] {

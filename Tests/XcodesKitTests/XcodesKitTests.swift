@@ -999,6 +999,42 @@ final class XcodesKitTests: XCTestCase {
         """)
     }
 
+    func test_UninstallXcode_WithSudo_MovesToInvokingUsersTrash() async throws {
+        let installedXcode = InstalledXcode(path: Path("/Applications/Xcode-0.0.0.app")!, version: Version(0, 0, 0))
+        Current.files.installedXcodes = { _ in [installedXcode] }
+        // Running as root via sudo
+        Current.shell.isRoot = { true }
+        Current.shell.env = { $0 == "SUDO_USER" ? NSUserName() : nil }
+        let userTrash = FileManager.default.homeDirectory(forUser: NSUserName())!.appendingPathComponent(".Trash")
+        // The user's Trash already has an item with the same name
+        Current.files.fileExistsAtPath = { $0 == userTrash.path || $0 == userTrash.appendingPathComponent("Xcode-0.0.0.app").path }
+        let movedItem = LockedBox<[URL]>([])
+        Current.files.moveItem = { movedItem.set([$0, $1]) }
+        let trashItemCalled = LockedBox(false)
+        Current.files.trashItem = { trashItemCalled.set(true); return $0 }
+
+        try await xcodeInstaller.uninstallXcode("0.0.0", directory: Path.root.join("Applications"), emptyTrash: false)
+
+        XCTAssertEqual(movedItem.value, [installedXcode.path.url, userTrash.appendingPathComponent("Xcode-0.0.0 2.app")])
+        XCTAssertFalse(trashItemCalled.value)
+    }
+
+    func test_UninstallXcode_WithoutSudo_UsesTrashItem() async throws {
+        let installedXcode = InstalledXcode(path: Path("/Applications/Xcode-0.0.0.app")!, version: Version(0, 0, 0))
+        Current.files.installedXcodes = { _ in [installedXcode] }
+        Current.shell.isRoot = { false }
+        Current.shell.env = { _ in nil }
+        let moveItemCalled = LockedBox(false)
+        Current.files.moveItem = { _, _ in moveItemCalled.set(true) }
+        let trashedItemAtURL = LockedBox<URL?>(nil)
+        Current.files.trashItem = { trashedItemAtURL.set($0); return $0 }
+
+        try await xcodeInstaller.uninstallXcode("0.0.0", directory: Path.root.join("Applications"), emptyTrash: false)
+
+        XCTAssertEqual(trashedItemAtURL.value, installedXcode.path.url)
+        XCTAssertFalse(moveItemCalled.value)
+    }
+
     func test_VerifySecurityAssessment_Fails() async {
         Current.shell.spctlAssess = { _ in throw ProcessExecutionError(process: Process(), standardOutput: nil, standardError: nil) }
 
