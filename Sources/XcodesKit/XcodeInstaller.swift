@@ -414,6 +414,7 @@ public final class XcodeInstaller: Sendable {
                 .installArchivedXcode(
                     xcode,
                     at: archiveURL,
+                    shouldExpandXipInplace: shouldExpandXipInplace,
                     cleanArchive: { archiveURL in
                         if emptyTrash {
                             try Current.files.removeItem(at: archiveURL)
@@ -612,8 +613,7 @@ public final class XcodeInstaller: Sendable {
     // TODO: Remove `shouldExpandXipInplace` in favor of an optional `destination`?
     private func xcodeUnarchiveService(experimentalUnxip: Bool, shouldExpandXipInplace: Bool, destination: URL) -> XcodesKit.XcodeUnarchiveService {
         XcodesKit.XcodeUnarchiveService(
-            unarchive: { source in
-                let xcodeExpansionDirectory = Current.files.xcodeExpansionDirectory(archiveURL: source, xcodeURL: destination, shouldExpandInplace: shouldExpandXipInplace)
+            unarchive: { source, xcodeExpansionDirectory in
                 if experimentalUnxip, #available(macOS 11, *) {
                     let options = UnxipOptions(input: source, output: xcodeExpansionDirectory)
                     try await Unxip(options: options).run()
