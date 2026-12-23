@@ -38,6 +38,14 @@ final class ToolReleaseTests: XCTestCase {
         assertRelease("Server beta 5.2", "Server", [5, 2], prerelease: true)
     }
 
+    func test_letteredBuildsArePrereleases() {
+        assertRelease("Kernel Debug Kit 10.14 build 18A384a", "Kernel Debug Kit", [10, 14], prerelease: true)
+        assertRelease("Kernel Debug Kit 10.11.6 15G7a", "Kernel Debug Kit", [10, 11, 6], prerelease: true)
+        assertRelease("Kernel Debug Kit 10.12.1 build 16B2327e", "Kernel Debug Kit", [10, 12, 1], prerelease: true)
+        assertRelease("Kernel Debug Kit 12.5 build 21G72", "Kernel Debug Kit", [12, 5])
+        assertRelease("Kernel Debug Kit 14.1.1 build 23B2082", "Kernel Debug Kit", [14, 1, 1])
+    }
+
     func test_hugeNumberIsNotAVersion() {
         assertRelease("Kit 99999999999999999999", "Kit 99999999999999999999", [])
     }

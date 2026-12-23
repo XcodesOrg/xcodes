@@ -7,16 +7,16 @@ struct ToolRelease: Equatable {
     let isPrerelease: Bool
 
     init(name: String) {
-        // Case sensitive: a 5 followed by three digits and a lowercase letter marks a seed build.
-        let seedBuild = #"(?<![A-Za-z0-9])[0-9]+[A-Z]5[0-9]{3}[a-z](?![A-Za-z0-9])"#
+        // Case sensitive: a build number ending in a lowercase letter, such as 18A384a, is a prerelease.
+        let letteredBuild = #"(?<![A-Za-z0-9])[0-9]+[A-Z][0-9]+[a-z](?![A-Za-z0-9])"#
         // A number after the word counts it ("beta 3"), unless it is a dotted version.
         let word = #"(?i)(?<![A-Za-z0-9])(beta|release candidate|rc|gm|seed|preview)( ?[0-9]+(?![.A-Za-z0-9]))?(?![A-Za-z])"#
 
         var rest = name.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        isPrerelease = [seedBuild, word].contains { rest.range(of: $0, options: .regularExpression) != nil }
+        isPrerelease = [letteredBuild, word].contains { rest.range(of: $0, options: .regularExpression) != nil }
 
         // Removed before looking for the version, so that "beta 3" is not read as version 3.
-        for pattern in [#"(?i) \(?build [0-9].*$"#, seedBuild, word, #"\( *\)"#] {
+        for pattern in [#"(?i) \(?build [0-9].*$"#, letteredBuild, word, #"\( *\)"#] {
             rest = rest.replacingOccurrences(of: pattern, with: "", options: .regularExpression)
         }
 
