@@ -666,7 +666,7 @@ struct Xcodes: AsyncParsableCommand {
 
     struct Tools: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
-            abstract: "List other downloads from Apple's developer site, such as Additional Tools",
+            abstract: "List, download, and install other downloads from Apple's developer site",
             subcommands: [List.self, Download.self, Install.self],
             defaultSubcommand: List.self
         )

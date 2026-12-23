@@ -5,6 +5,10 @@ import Path
 @testable import xcodes
 
 final class ToolsCommandTests: XCTestCase {
+    func test_groupHelpCoversEverySubcommand() {
+        XCTAssertEqual(Xcodes.Tools.configuration.abstract, "List, download, and install other downloads from Apple's developer site")
+    }
+
     func test_listIsTheDefaultSubcommand() throws {
         let cases: [([String], [String])] = [
             (["tools"], []),
