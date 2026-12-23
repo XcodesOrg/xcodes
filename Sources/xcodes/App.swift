@@ -55,6 +55,15 @@ struct GlobalColorOption: ParsableArguments {
     var color: Bool = true
 }
 
+struct ToolsSessionOptions: ParsableArguments {
+    @Flag(help: "Use fastlane spaceship session.")
+    var useFastlaneAuth: Bool = false
+
+    @Option(help: "The fastlane spaceship user.",
+            completion: .shellCommand("ls \(FastlaneSessionManager.Constants.fastlaneSpaceshipDir)"))
+    var fastlaneUser: String = FastlaneSessionManager.Constants.fastlaneSessionEnvVarName
+}
+
 extension ArchitectureFilter: @retroactive ExpressibleByArgument {
     public init?(argument: String) {
         self.init(argument)
@@ -66,7 +75,7 @@ struct Xcodes: AsyncParsableCommand {
     static let configuration = CommandConfiguration(
         abstract: "Manage the Xcodes installed on your Mac",
         shouldDisplay: true,
-        subcommands: [Download.self, Install.self, Installed.self, List.self, Runtimes.self, Select.self, Uninstall.self, Update.self, Version.self, Signout.self]
+        subcommands: [Download.self, Install.self, Installed.self, List.self, Runtimes.self, Select.self, Uninstall.self, Update.self, Version.self, Signout.self, Tools.self]
     )
 
     private struct Services {
@@ -646,6 +655,74 @@ struct Xcodes: AsyncParsableCommand {
             } catch {
                 Current.logging.log(error.legibleLocalizedDescription)
                 Signout.exit()
+            }
+        }
+    }
+
+    struct Tools: AsyncParsableCommand {
+        static let configuration = CommandConfiguration(
+            abstract: "List other downloads from Apple's developer site, such as Additional Tools",
+            subcommands: [List.self],
+            defaultSubcommand: List.self
+        )
+
+        struct List: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "List the available downloads, newest first"
+            )
+
+            @Argument(help: "Only list downloads whose names contain all of these words")
+            var query: [String] = []
+
+            @OptionGroup
+            var sessionOptions: ToolsSessionOptions
+
+            @OptionGroup
+            var globalColor: GlobalColorOption
+
+            func run() async throws {
+                configureRainbow(enabled: globalColor.color)
+                let services = Xcodes.makeServices()
+
+                if sessionOptions.useFastlaneAuth {
+                    services.fastlaneSessionManager.setupFastlaneAuth(fastlaneUser: sessionOptions.fastlaneUser)
+                }
+
+                let catalog = try await ToolCatalog.fetch(sessionService: services.sessionService)
+                let search = query.joined(separator: " ")
+                let items = catalog.search(search)
+                guard !items.isEmpty else {
+                    Current.logging.log("No downloads match \"\(search)\".")
+                    return
+                }
+                Self.table(items).forEach { Current.logging.log($0) }
+            }
+
+            static func table(_ items: [ToolDownload]) -> [String] {
+                let dateFormatter = DateFormatter()
+                dateFormatter.locale = Locale(identifier: "en_US_POSIX")
+                dateFormatter.dateFormat = "yyyy-MM-dd"
+
+                let rows = items.map { item in
+                    let sizes = item.files.compactMap(\.size)
+                    let size = sizes.count == item.files.count
+                        ? ByteCountFormatter.string(fromByteCount: sizes.reduce(0, +), countStyle: .file)
+                        : ""
+                    var types: [String] = []
+                    for type in item.files.map(\.fileExtension) where !types.contains(type) {
+                        types.append(type)
+                    }
+                    return [item.name, item.date.map(dateFormatter.string(from:)) ?? "", size, types.joined(separator: ", ")]
+                }
+                let widths = (0..<4).map { column in rows.map { $0[column].utf16.count }.max() ?? 0 }
+
+                return rows.map { row in
+                    var line = zip(row, widths)
+                        .map { $0.padding(toLength: $1, withPad: " ", startingAt: 0) }
+                        .joined(separator: "   ")
+                    while line.hasSuffix(" ") { line.removeLast() }
+                    return line
+                }
             }
         }
     }
