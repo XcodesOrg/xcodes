@@ -260,6 +260,12 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertEqual(try catalog.latestItem(matching: "kernel debug kit").name, "Kernel Debug Kit 14.1 build 23B81")
     }
 
+    func test_latestKeepsCatalogOrderForEqualDates() throws {
+        let catalog = try releases(("Kit 1 build 1B2", "01/02/22 08:00"), ("Kit 1 build 1B1", "01/02/22 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "kit").name, "Kit 1 build 1B1")
+    }
+
     private func releases(_ items: (name: String, date: String)...) throws -> ToolCatalog {
         try ToolCatalog(data: catalog(items.map { item($0.name, date: $0.date) }.joined(separator: ",")))
     }
