@@ -82,6 +82,10 @@ public struct Shell: Sendable {
     public var getUserCacheDir = Shell.shared.getUserCacheDir
     public var touchInstallCheck = Shell.shared.touchInstallCheck
     public var installedRuntimes = Shell.shared.installedRuntimes
+    // The empty input makes an image with a license agreement fail instead of waiting on a prompt nobody sees.
+    public var mountToolImage: @Sendable (URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.hdiutil, input: "", "attach", "-nobrowse", "-readonly", "-plist", $0.path) }
+    public var copyBundle: @Sendable (URL, URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.ditto, $0.path, $1.path) }
+    public var verifyAppleCode: @Sendable (URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.codesign, "--verify", "--strict", "-R", "=anchor apple", $0.path) }
 
     public var validateSudoAuthentication: @Sendable () async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.sudo, "-nv") }
     public func authenticateSudoerIfNecessaryAsync(passwordInput: @escaping @Sendable () async throws -> String) async throws -> String? {

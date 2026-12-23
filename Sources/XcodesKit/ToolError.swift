@@ -11,6 +11,11 @@ public enum ToolError: LocalizedError, Equatable {
     case notInstallable(String)
     case fileExists(String)
     case sameFilename(String)
+    case severalPackages([String])
+    case emptyImage(String)
+    case cannotMount(String)
+    case notSignedByApple(String)
+    case destinationExists(String)
 
     public var errorDescription: String? {
         switch self {
@@ -37,6 +42,17 @@ public enum ToolError: LocalizedError, Equatable {
             return "\(path) already exists and is not a complete copy of this download. Move or delete it, then try again."
         case let .sameFilename(filename):
             return "Two different files in this download are named \"\(filename)\", so nothing was downloaded."
+        case let .severalPackages(filenames):
+            let list = filenames.map { "  \($0)" }.joined(separator: "\n")
+            return "This disk image has more than one package. Open it and install the one you need:\n\(list)"
+        case let .emptyImage(filename):
+            return "\(filename) has nothing to install."
+        case let .cannotMount(path):
+            return "Could not mount \(path). Open it in Finder, which can show a license agreement or the reason it fails."
+        case let .notSignedByApple(name):
+            return "\(name) is not signed by Apple, so nothing was installed."
+        case let .destinationExists(path):
+            return "\(path) already exists. Use `--force` to move it to the Trash and install again."
         }
     }
 }
