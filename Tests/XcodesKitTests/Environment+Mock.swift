@@ -89,6 +89,7 @@ extension Files {
             trashItem: { _ in return URL(fileURLWithPath: "\(NSHomeDirectory())/.Trash") },
             createFile: { _, _, _ in return true },
             createDirectory: { _, _, _ in },
+            setCurrentUserAsOwner: { _ in },
             contentsOfDirectory: { _ in [] },
             installedXcodes: { _ in [] }
         )

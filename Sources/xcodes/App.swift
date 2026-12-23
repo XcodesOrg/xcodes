@@ -790,9 +790,9 @@ struct Xcodes: AsyncParsableCommand {
                 let catalog = try await ToolCatalog.fetch(sessionService: services.sessionService)
                 let item = try Tools.chooseItem(from: catalog, words: name, latest: latest)
                 let file = try ToolDownloader.fileToInstall(from: item, named: file)
-                let cache = ToolDownloader.cacheDirectory(for: file)
-                let archive = cache/file.filename
+                let archive = ToolDownloader.cacheDirectory(for: file)/file.filename
                 try await Self.finish(archive: archive, keepArchive: keepArchive) {
+                    let cache = try ToolDownloader.prepareCacheDirectory(for: file)
                     _ = try await ToolDownloader(downloader: downloader).download([file], to: cache, policy: .replace)
                     return try await ToolInstaller().install(archive: archive.url, itemName: item.name, to: destination, force: force)
                 }

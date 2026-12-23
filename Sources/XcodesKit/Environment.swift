@@ -279,6 +279,8 @@ public struct Files: Sendable {
         try createDirectory(url, createIntermediates, attributes)
     }
 
+    public var setCurrentUserAsOwner: @Sendable (Path) -> Void = { $0.setCurrentUserAsOwner() }
+
     public var contentsOfDirectory: @Sendable (URL) throws -> [URL] = { try FileManager.default.contentsOfDirectory(at: $0, includingPropertiesForKeys: nil, options: []) }
 
     public var installedXcodes: @Sendable (Path) -> [InstalledXcode] = { directory in

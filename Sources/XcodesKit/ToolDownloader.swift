@@ -45,6 +45,19 @@ public struct ToolDownloader: Sendable {
         Path.xcodesCaches/"tools"/(file.remotePath as NSString).deletingLastPathComponent
     }
 
+    // Under sudo, folders left to root would make every later install without sudo fail.
+    public static func prepareCacheDirectory(for file: ToolDownload.File) throws -> Path {
+        let directory = cacheDirectory(for: file)
+        try Current.files.createDirectory(at: directory.url, withIntermediateDirectories: true)
+        var folder = Path.xcodesCaches
+        Current.files.setCurrentUserAsOwner(folder)
+        for component in directory.relative(to: folder).split(separator: "/") {
+            folder = folder/component
+            Current.files.setCurrentUserAsOwner(folder)
+        }
+        return directory
+    }
+
     public func download(_ files: [ToolDownload.File], to directory: Path, policy: ExistingFilePolicy) async throws -> [Path] {
         // APFS usually ignores case, so names differing only in case are one file on disk.
         var remotePaths: [String: String] = [:]
@@ -69,7 +82,8 @@ public struct ToolDownloader: Sendable {
         var paths: [Path] = []
         for (file, destination, action) in plan {
             guard action != .reuse else {
-                paths.append(destination.setCurrentUserAsOwner())
+                Current.files.setCurrentUserAsOwner(destination)
+                paths.append(destination)
                 continue
             }
             if action == .replace {
@@ -127,7 +141,8 @@ public struct ToolDownloader: Sendable {
             throw XcodeInstaller.Error.unauthorized
         }
 
-        let path = (Path(url: url) ?? destination).setCurrentUserAsOwner()
+        let path = Path(url: url) ?? destination
+        Current.files.setCurrentUserAsOwner(path)
         let attributes = try? Current.files.attributesOfItem(atPath: path.string)
         let actualSize = (attributes?[.size] as? NSNumber)?.int64Value
         if let expected = file.size, actualSize != expected {

@@ -48,6 +48,40 @@ final class ToolDownloaderTests: XCTestCase {
         XCTAssertNotEqual(directory("/a/french.dmg"), directory("/b/french.dmg"))
     }
 
+    func test_cacheFoldersBelongToTheUser() throws {
+        let events = LockedBox<[String]>([])
+        Current.files.createDirectory = { url, intermediates, _ in events.append("create \(url.path) \(intermediates)") }
+        Current.files.setCurrentUserAsOwner = { events.append("own \($0.string)") }
+        let caches = Path.xcodesCaches.string
+
+        let nested = ToolDownload.File(filename: "foo.dmg", remotePath: "/Developer_Tools/Foo/foo.dmg", size: nil)
+        XCTAssertEqual(try ToolDownloader.prepareCacheDirectory(for: nested), ToolDownloader.cacheDirectory(for: nested))
+        XCTAssertEqual(events.value, [
+            "create \(caches)/tools/Developer_Tools/Foo true",
+            "own \(caches)",
+            "own \(caches)/tools",
+            "own \(caches)/tools/Developer_Tools",
+            "own \(caches)/tools/Developer_Tools/Foo",
+        ])
+
+        events.set([])
+        _ = try ToolDownloader.prepareCacheDirectory(for: ToolDownload.File(filename: "foo.dmg", remotePath: "/foo.dmg", size: nil))
+        XCTAssertEqual(events.value, ["create \(caches)/tools true", "own \(caches)", "own \(caches)/tools"])
+    }
+
+    func test_downloadOnlyOwnsItsFiles() async throws {
+        let owned = LockedBox<[String]>([])
+        Current.files.setCurrentUserAsOwner = { owned.append($0.string) }
+        let reused = try write("done", to: "reused.dmg")
+        let files = [file("reused.dmg", size: 4), file("new.dmg", size: 3)]
+
+        for policy in [ToolDownloader.ExistingFilePolicy.stop, .replace] {
+            owned.set([])
+            _ = try await writing("new").download(files, to: directory, policy: policy)
+            XCTAssertEqual(owned.value, [reused.string, (directory/"new.dmg").string], "\(policy)")
+        }
+    }
+
     func test_installNeedsChoice() throws {
         let item = item("one.dmg", "two.dmg", "notes.pdf")
 

@@ -74,6 +74,29 @@ final class ToolsCommandTests: XCTestCase {
         XCTAssertEqual(log.take(), [])
     }
 
+    func test_installPreparesTheCacheBeforeDownloading() async throws {
+        let previous = Current
+        defer { Current = previous }
+        let events = Log()
+        stubSignedInSession(events)
+        Current.files.setCurrentUserAsOwner = { events.append("own \($0.basename())") }
+        Current.network.downloadTask = { _, _, _ in
+            events.append("download")
+            return (Progress(), Task { throw CocoaError(.featureUnsupported) })
+        }
+        let arguments = ["tools", "install", "Tool", "--no-aria2", "--directory", FileManager.default.temporaryDirectory.path]
+        let command = try XCTUnwrap(Xcodes.parseAsRoot(arguments) as? Xcodes.Tools.Install)
+
+        do {
+            try await command.run()
+            XCTFail("Expected an error")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .featureUnsupported)
+        }
+
+        XCTAssertEqual(events.take(), ["sign in", "own com.robotsandpencils.xcodes", "own tools", "own a", "download"])
+    }
+
     func test_archiveIsDeletedOnlyAfterSuccessfulInstall() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
@@ -139,6 +162,36 @@ final class ToolsCommandTests: XCTestCase {
             "Icon Composer 1.2   2023-11-09   \(size)   dmg, pdf",
             "Old Kit" + String(repeating: " ", count: 29 + size.count) + "pkg",
         ])
+    }
+
+    // Leaves nothing live that `run()` can reach: no session, keychain, prompt or file.
+    private func stubSignedInSession(_ events: Log) {
+        Current.shell.isatty = { false }
+        Current.shell.env = { _ in nil }
+        Current.shell.readLine = { _ in nil }
+        Current.shell.readLongLine = { _ in nil }
+        Current.shell.readSecureLine = { _, _ in nil }
+        Current.keychain.getString = { _ in nil }
+        Current.keychain.set = { _, _ in }
+        Current.keychain.remove = { _ in }
+        Current.logging.log = { _ in }
+        Current.files.fileExistsAtPath = { _ in false }
+        Current.files.attributesOfItemAtPath = { _ in [:] }
+        Current.files.contentsAtPath = { _ in nil }
+        Current.files.createFile = { _, _, _ in true }
+        Current.files.createDirectory = { _, _, _ in }
+        Current.files.setCurrentUserAsOwner = { _ in }
+        Current.files.write = { _, _ in }
+        Current.files.moveItem = { _, _ in }
+        Current.files.removeItem = { _ in }
+        Current.files.trashItem = { $0 }
+        Current.network.validateSession = { events.append("sign in") }
+        Current.network.login = { _, _ in }
+        Current.network.loadData = { request in
+            let json = #"{"resultCode": 0, "downloads": [{"name": "Tool", "files": [{"remotePath": "/a/tool.dmg"}]}]}"#
+            return (Data(json.utf8), URLResponse(url: request.url!, mimeType: nil, expectedContentLength: 0, textEncodingName: nil))
+        }
+        Current.network.downloadTask = { _, _, _ in (Progress(), Task { throw CocoaError(.featureUnsupported) }) }
     }
 
     private func assertFails(_ body: () async throws -> Void, file: StaticString = #filePath, line: UInt = #line) async {
