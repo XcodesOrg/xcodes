@@ -11,9 +11,14 @@ func configureRainbow(enabled: Bool) {
     Rainbow.enabled = Rainbow.enabled && enabled
 }
 
+private func resolvedDirectory(_ value: String) -> Path? {
+    guard let first = value.first, first != "/", first != "~" else { return Path(value) }
+    return Path("\(FileManager.default.currentDirectoryPath)/\(value)")
+}
+
 func getDirectory(possibleDirectory: String?, default: Path = Path.root.join("Applications")) -> Path {
-    let directory = possibleDirectory.flatMap(Path.init) ??
-        ProcessInfo.processInfo.environment["XCODES_DIRECTORY"].flatMap(Path.init) ??
+    let directory = possibleDirectory.flatMap(resolvedDirectory) ??
+        ProcessInfo.processInfo.environment["XCODES_DIRECTORY"].flatMap(resolvedDirectory) ??
         `default`
     guard directory.isDirectory else {
         Current.logging.log("Directory argument must be a directory, but was provided \(directory.string).".red)
