@@ -89,7 +89,7 @@ private extension ToolDownload {
 
     init?(_ entry: Response.Download) {
         let name = sanitized(entry.name)
-        let files = entry.files.compactMap { $0.value.flatMap(File.init) }
+        let files = mergingRepeats(entry.files.compactMap { $0.value.flatMap(File.init) })
         guard !name.isEmpty, !files.isEmpty else { return nil }
 
         let parse = { (string: String?) in string.flatMap(DateFormatter.downloadsDateModified.date(from:)) }
@@ -109,6 +109,21 @@ private extension ToolDownload.File {
 
         self.init(filename: filename, remotePath: path, size: entry.fileSize)
     }
+}
+
+// Apple can list one file twice with different sizes. It is one download, and then neither size can be trusted.
+private func mergingRepeats(_ files: [ToolDownload.File]) -> [ToolDownload.File] {
+    var merged: [ToolDownload.File] = []
+    for file in files {
+        guard let index = merged.firstIndex(where: { $0.remotePath == file.remotePath }) else {
+            merged.append(file)
+            continue
+        }
+        if merged[index].size != file.size {
+            merged[index] = ToolDownload.File(filename: file.filename, remotePath: file.remotePath, size: nil)
+        }
+    }
+    return merged
 }
 
 // Whitespace is collapsed before control characters are removed, so newlines and tabs still separate words.

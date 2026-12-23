@@ -58,6 +58,28 @@ final class ToolDownloaderTests: XCTestCase {
         }
     }
 
+    func test_sameFilenameStopsBeforeFetching() async throws {
+        let existing = try write("mine", to: "Tool.dmg")
+        let files = [
+            file("first.dmg", size: 3),
+            ToolDownload.File(filename: "Tool.dmg", remotePath: "/a/Tool.dmg", size: 4),
+            ToolDownload.File(filename: "tool.DMG", remotePath: "/b/tool.DMG", size: 3),
+        ]
+        let calls = LockedBox(0)
+        let downloader = ToolDownloader(usesAria2: false) { _, destination, _ in
+            calls.increment()
+            return destination.url
+        }
+
+        for policy in [ToolDownloader.ExistingFilePolicy.stop, .replace] {
+            await assertThrows(.sameFilename("tool.DMG")) {
+                _ = try await downloader.download(files, to: self.directory, policy: policy)
+            }
+        }
+        XCTAssertEqual(calls.value, 0)
+        XCTAssertEqual(try contents(existing), "mine")
+    }
+
     func test_reusesCompleteFile() async throws {
         let existing = try write("done", to: "tool.dmg")
         let calls = LockedBox(0)

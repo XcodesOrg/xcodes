@@ -51,6 +51,23 @@ final class ToolCatalogTests: XCTestCase {
         XCTAssertEqual(items.first?.files.first?.url.absoluteString, "https://download.developer.apple.com/a/good%20file.dmg")
     }
 
+    func test_mergesRepeatedFiles() throws {
+        let files = [
+            #"{"remotePath": "/a/same.dmg", "fileSize": 5}"#,
+            #"{"remotePath": "/a/differs.dmg", "fileSize": 3512798}"#,
+            #"{"remotePath": "/a/partly.dmg", "fileSize": 5}"#,
+            #"{"remotePath": "/a/same.dmg", "fileSize": 5}"#,
+            #"{"remotePath": "/a/differs.dmg", "fileSize": 4673758}"#,
+            #"{"remotePath": "/a/differs.dmg", "fileSize": 4673758}"#,
+            #"{"remotePath": "/a/partly.dmg"}"#,
+            #"{"remotePath": "/b/same.dmg", "fileSize": 7}"#,
+        ].joined(separator: ",")
+        let item = try XCTUnwrap(ToolCatalog(data: catalog(#"{"name": "repeated", "files": [\#(files)]}"#)).items.first)
+
+        XCTAssertEqual(item.files.map(\.remotePath), ["/a/same.dmg", "/a/differs.dmg", "/a/partly.dmg", "/b/same.dmg"])
+        XCTAssertEqual(item.files.map(\.size), [5, nil, nil, 7])
+    }
+
     func test_controlCharactersAreStripped() throws {
         let items = try ToolCatalog(data: catalog(item(#"Icon\u001b[31m Composer"#))).items
 

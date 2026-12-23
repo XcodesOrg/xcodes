@@ -41,6 +41,14 @@ public struct ToolDownloader: Sendable {
     }
 
     public func download(_ files: [ToolDownload.File], to directory: Path, policy: ExistingFilePolicy) async throws -> [Path] {
+        // APFS usually ignores case, so names differing only in case are one file on disk.
+        var remotePaths: [String: String] = [:]
+        for file in files {
+            if let other = remotePaths.updateValue(file.remotePath, forKey: file.filename.lowercased()), other != file.remotePath {
+                throw ToolError.sameFilename(file.filename)
+            }
+        }
+
         try Current.files.createDirectory(at: directory.url, withIntermediateDirectories: true)
 
         // Every file is checked before any is fetched, so a conflict costs no downloading.

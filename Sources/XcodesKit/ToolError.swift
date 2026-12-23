@@ -10,6 +10,7 @@ public enum ToolError: LocalizedError, Equatable {
     case chooseFile([String])
     case notInstallable(String)
     case fileExists(String)
+    case sameFilename(String)
 
     public var errorDescription: String? {
         switch self {
@@ -34,6 +35,8 @@ public enum ToolError: LocalizedError, Equatable {
             return "\"\(name)\" cannot be installed. Use `xcodes tools download` to get its files."
         case let .fileExists(path):
             return "\(path) already exists and is not a complete copy of this download. Move or delete it, then try again."
+        case let .sameFilename(filename):
+            return "Two different files in this download are named \"\(filename)\", so nothing was downloaded."
         }
     }
 }
