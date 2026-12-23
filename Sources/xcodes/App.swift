@@ -662,9 +662,62 @@ struct Xcodes: AsyncParsableCommand {
     struct Tools: AsyncParsableCommand {
         static let configuration = CommandConfiguration(
             abstract: "List other downloads from Apple's developer site, such as Additional Tools",
-            subcommands: [List.self],
+            subcommands: [List.self, Download.self],
             defaultSubcommand: List.self
         )
+
+        struct Download: AsyncParsableCommand {
+            static let configuration = CommandConfiguration(
+                abstract: "Download the files of one item",
+                discussion: """
+                            EXAMPLES:
+                              xcodes tools download Additional Tools for Xcode 26
+                              xcodes tools download <name> --file <filename> --directory ~/Archive
+                            """
+            )
+
+            @Argument(help: "The name of the download, or words from it that match only one")
+            var name: [String]
+
+            @Option(help: "Only download the file with this name.")
+            var file: String?
+
+            @Option(help: "The directory to download to. Defaults to ~/Downloads.",
+                    completion: .directory)
+            var directory: String?
+
+            @Option(help: "The path to an aria2 executable. Searches $PATH by default.",
+                    completion: .file())
+            var aria2: String?
+
+            @Flag(help: "Don't use aria2 to download, even if its available.")
+            var noAria2: Bool = false
+
+            @OptionGroup
+            var sessionOptions: ToolsSessionOptions
+
+            @OptionGroup
+            var globalColor: GlobalColorOption
+
+            func run() async throws {
+                configureRainbow(enabled: globalColor.color)
+
+                let downloader = noAria2 ? Downloader.urlSession : Downloader(aria2Path: aria2)
+                let destination = getDirectory(possibleDirectory: directory, default: .environmentDownloads)
+                let services = Xcodes.makeServices()
+
+                if sessionOptions.useFastlaneAuth {
+                    services.fastlaneSessionManager.setupFastlaneAuth(fastlaneUser: sessionOptions.fastlaneUser)
+                }
+
+                // Fetched even when nothing needs listing: the response sets the cookie that authorizes the download.
+                let catalog = try await ToolCatalog.fetch(sessionService: services.sessionService)
+                let item = try catalog.item(named: name.joined(separator: " "))
+                let files = try ToolDownloader.filesToDownload(from: item, named: file)
+                let paths = try await ToolDownloader(downloader: downloader).download(files, to: destination, policy: .stop)
+                paths.forEach { Current.logging.log("Saved \($0.string)") }
+            }
+        }
 
         struct List: AsyncParsableCommand {
             static let configuration = CommandConfiguration(

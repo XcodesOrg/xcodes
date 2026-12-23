@@ -17,6 +17,16 @@ final class ToolsCommandTests: XCTestCase {
         }
     }
 
+    func test_downloadParsesNameAndFile() throws {
+        let arguments = ["tools", "download", "Icon", "Composer", "1.2", "--file", "a.dmg"]
+
+        let command = try XCTUnwrap(Xcodes.parseAsRoot(arguments) as? Xcodes.Tools.Download)
+
+        XCTAssertEqual(command.name, ["Icon", "Composer", "1.2"])
+        XCTAssertEqual(command.file, "a.dmg")
+        XCTAssertThrowsError(try Xcodes.parseAsRoot(["tools", "download"]))
+    }
+
     func test_tableAlignsColumnsAndBlanksUnknowns() throws {
         let json = #"""
             {"resultCode": 0, "downloads": [

@@ -6,6 +6,10 @@ public enum ToolError: LocalizedError, Equatable {
     case ambiguous(query: String, names: [String])
     case useInstallCommand(String)
     case useRuntimesCommand(String)
+    case noSuchFile(String, available: [String])
+    case chooseFile([String])
+    case notInstallable(String)
+    case fileExists(String)
 
     public var errorDescription: String? {
         switch self {
@@ -20,6 +24,16 @@ public enum ToolError: LocalizedError, Equatable {
             return "\"\(name)\" is a version of Xcode. Use `xcodes install` instead."
         case let .useRuntimesCommand(name):
             return "\"\(name)\" is a simulator runtime. Use `xcodes runtimes` instead."
+        case let .noSuchFile(filename, available):
+            let list = available.map { "  \($0)" }.joined(separator: "\n")
+            return "This download has no file named \"\(filename)\". Its files are:\n\(list)"
+        case let .chooseFile(filenames):
+            let list = filenames.map { "  \($0)" }.joined(separator: "\n")
+            return "There is more than one installer. Choose one with `--file`:\n\(list)"
+        case let .notInstallable(name):
+            return "\"\(name)\" cannot be installed. Use `xcodes tools download` to get its files."
+        case let .fileExists(path):
+            return "\(path) already exists and is not a complete copy of this download. Move or delete it, then try again."
         }
     }
 }
