@@ -279,15 +279,117 @@ final class ToolInstallerTests: XCTestCase {
         XCTAssertTrue(log.value.contains("Warning"), log.value)
     }
 
-    func test_packagesAreNotInstallableYet() async throws {
-        await assertThrows(.notInstallable("Tool")) {
-            _ = try await ToolInstaller().install(archive: (self.root/"Kit.PKG").url, itemName: "Tool", to: self.directory, force: false)
-        }
-        XCTAssertEqual(unmounted.value, [])
-
+    func test_installsPackageFromImage() async throws {
         try write("pkg", to: volume/"Kit.pkg")
-        await assertThrows(.notInstallable("Tool")) { _ = try await self.install() }
+        let events = stubPackageShell()
+
+        let result = try await install()
+
+        XCTAssertEqual(result, .package("Kit.pkg"))
+        XCTAssertEqual(events.value, ["check Kit.pkg", "install Kit.pkg", "unmount"])
+    }
+
+    func test_installsBarePackage() async throws {
+        let events = stubPackageShell()
+
+        let result = try await installBarePackage()
+
+        XCTAssertEqual(result, .package("Kit.PKG"))
+        XCTAssertEqual(events.value, ["check Kit.PKG", "install Kit.PKG"])
+    }
+
+    func test_rejectsDeveloperIDPackage() async throws {
+        let events = stubPackageShell(signature: """
+            Package "Kit.pkg":
+               Status: signed by a developer certificate issued by Apple for distribution
+               Certificate Chain:
+            """)
+
+        await assertThrows(.notSignedByApple("Kit.PKG")) { _ = try await self.installBarePackage() }
+
+        XCTAssertEqual(events.value, ["check Kit.PKG"])
+    }
+
+    func test_rejectsUnsignedPackage() async throws {
+        let events = stubPackageShell()
+        Current.shell.checkPackageSignature = { _ in throw CocoaError(.featureUnsupported) }
+        Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
+        let prompts = LockedBox(0)
+        Current.shell.readSecureLine = { _, _ in
+            prompts.increment()
+            return "secret"
+        }
+        try write("pkg", to: volume/"Kit.pkg")
+
+        await assertThrows(.notSignedByApple("Kit.pkg")) { _ = try await self.install() }
+
+        XCTAssertEqual(prompts.value, 0)
+        XCTAssertEqual(events.value, ["unmount"])
+    }
+
+    func test_asksForPasswordOnlyWhenNeeded() async throws {
+        _ = stubPackageShell()
+        let passwords = LockedBox<[String?]>([])
+        Current.shell.installPackageAsRoot = { _, password in
+            passwords.update { $0.append(password) }
+            return Shell.processOutputMock
+        }
+
+        _ = try await installBarePackage()
+
+        Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
+        Current.shell.readSecureLine = { _, _ in "secret" }
+        _ = try await installBarePackage()
+
+        XCTAssertEqual(passwords.value, [nil, "secret\n"])
+
+        Current.shell.readSecureLine = { _, _ in nil }
+        try write("pkg", to: volume/"Kit.pkg")
+        do {
+            _ = try await install()
+            XCTFail("Expected an error")
+        } catch XcodeInstaller.Error.missingSudoerPassword {
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertEqual(passwords.value.count, 2)
         XCTAssertEqual(unmounted.value.count, 1)
+    }
+
+    func test_namesPackageBeforePrompt() async throws {
+        _ = stubPackageShell()
+        Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
+        let logAtPrompt = LockedBox("")
+        let log = log
+        Current.shell.readSecureLine = { _, _ in
+            logAtPrompt.set(log.value)
+            return "secret"
+        }
+
+        _ = try await installBarePackage()
+
+        XCTAssertTrue(logAtPrompt.value.contains("Kit.PKG"), logAtPrompt.value)
+    }
+
+    func test_failedPackageInstallReportsOutputWithoutPassword() async throws {
+        _ = stubPackageShell()
+        Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
+        Current.shell.readSecureLine = { _, _ in "hunter2" }
+        try write("pkg", to: volume/"Kit.pkg")
+
+        let outputs = [
+            (out: "ignored", err: " Sorry, try again. hunter2\n", detail: "Sorry, try again."),
+            (out: "installer: failed\n", err: " \n", detail: "installer: failed"),
+        ]
+        for (out, err, detail) in outputs {
+            Current.shell.installPackageAsRoot = { _, _ in
+                throw ProcessExecutionError(process: Process(), terminationStatus: 1, standardOutput: out, standardError: err)
+            }
+            await assertThrows(.packageInstallFailed(name: "Kit.pkg", detail: detail)) { _ = try await self.install() }
+        }
+
+        XCTAssertEqual(unmounted.value.count, 2)
     }
 
     func test_unsafeFolderNamesAreRefused() async throws {
@@ -304,6 +406,29 @@ final class ToolInstallerTests: XCTestCase {
 
     private func install(_ itemName: String = "Tool", force: Bool = false) async throws -> ToolInstaller.InstallResult {
         try await ToolInstaller().install(archive: archive, itemName: itemName, to: directory, force: force)
+    }
+
+    private func installBarePackage() async throws -> ToolInstaller.InstallResult {
+        try await ToolInstaller().install(archive: (root/"Kit.PKG").url, itemName: "Tool", to: directory, force: false)
+    }
+
+    private func stubPackageShell(signature: String = "Package \"Kit.pkg\":\n   Status: signed Apple Software\n") -> LockedBox<[String]> {
+        let events = LockedBox<[String]>([])
+        Current.shell.checkPackageSignature = { url in
+            events.append("check \(url.lastPathComponent)")
+            return (0, signature, "")
+        }
+        Current.shell.installPackageAsRoot = { url, _ in
+            events.append("install \(url.lastPathComponent)")
+            return Shell.processOutputMock
+        }
+        let unmounted = unmounted
+        Current.shell.unmountDmg = { url in
+            events.append("unmount")
+            unmounted.append(url.path)
+            return Shell.processOutputMock
+        }
+        return events
     }
 
     private func entry(_ name: String) -> URL {

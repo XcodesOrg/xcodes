@@ -47,6 +47,8 @@ extension Shell {
             mountToolImage: { _ in Shell.processOutputMock },
             copyBundle: { _, _ in Shell.processOutputMock },
             verifyAppleCode: { _ in Shell.processOutputMock },
+            checkPackageSignature: { _ in Shell.processOutputMock },
+            installPackageAsRoot: { _, _ in Shell.processOutputMock },
             validateSudoAuthentication: { Shell.processOutputMock },
             // Deliberately using real implementation of authenticateSudoerIfNecessary since it depends on others that can be mocked
             xcodeSelectPrintPath: { Shell.processOutputMock },

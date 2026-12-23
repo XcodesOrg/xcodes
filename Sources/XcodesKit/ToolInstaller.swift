@@ -1,5 +1,6 @@
 import Foundation
 @preconcurrency import Path
+import XcodesKit
 
 enum ToolImageContents: Equatable {
     case package(URL), app(URL), folder([URL])
@@ -34,7 +35,9 @@ public struct ToolInstaller: Sendable {
     public init() {}
 
     public func install(archive: URL, itemName: String, to directory: Path, force: Bool) async throws -> InstallResult {
-        guard archive.pathExtension.lowercased() != "pkg" else { throw ToolError.notInstallable(itemName) }
+        if archive.pathExtension.lowercased() == "pkg" {
+            return try await installPackage(archive)
+        }
 
         let mountPoint = try await mount(archive)
         let result: Result<InstallResult, Error>
@@ -74,8 +77,8 @@ public struct ToolInstaller: Sendable {
         }
 
         switch contents {
-        case .package:
-            throw ToolError.notInstallable(itemName)
+        case let .package(package):
+            return try await installPackage(package)
         case let .app(app):
             let appName = app.lastPathComponent.lowercased()
             if appName == "xcode.app" || appName.hasPrefix("xcode-") || appName.hasPrefix("xcode_") {
@@ -101,6 +104,39 @@ public struct ToolInstaller: Sendable {
             }
             return .placed(destination)
         }
+    }
+
+    private func installPackage(_ package: URL) async throws -> InstallResult {
+        let name = package.lastPathComponent
+        // pkgutil also succeeds for third-party signatures, so only its status line tells them apart.
+        let signature = try? await Current.shell.checkPackageSignature(package)
+        let isApple = signature?.out.split(whereSeparator: \.isNewline)
+            .contains { $0.trimmingCharacters(in: .whitespaces) == "Status: signed Apple Software" }
+        guard isApple == true else { throw ToolError.notSignedByApple(name) }
+
+        let password = try await Current.shell.authenticateSudoerIfNecessaryAsync {
+            Current.logging.log("xcodes requires superuser privileges in order to install \(name).")
+            guard let password = Current.shell.readSecureLine(prompt: "macOS User Password: ") else { throw XcodeInstaller.Error.missingSudoerPassword }
+            return password + "\n"
+        }
+        do {
+            _ = try await Current.shell.installPackageAsRoot(package, password)
+        } catch {
+            throw ToolError.packageInstallFailed(name: name, detail: failureDetail(error, hiding: password))
+        }
+        return .package(name)
+    }
+
+    private func failureDetail(_ error: Error, hiding password: String?) -> String {
+        var detail = error.localizedDescription
+        if let error = error as? ProcessExecutionError {
+            let stderr = error.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
+            detail = stderr.isEmpty ? error.standardOutput : stderr
+        }
+        if let secret = password?.trimmingCharacters(in: .newlines) {
+            detail = detail.replacingOccurrences(of: secret, with: "")
+        }
+        return detail.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // Hidden items are searched too, because copying a folder brings them along.

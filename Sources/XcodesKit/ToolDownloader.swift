@@ -40,6 +40,11 @@ public struct ToolDownloader: Sendable {
         return file
     }
 
+    // Keeps Apple's folders, so equally named files from different items do not collide.
+    public static func cacheDirectory(for file: ToolDownload.File) -> Path {
+        Path.xcodesCaches/"tools"/(file.remotePath as NSString).deletingLastPathComponent
+    }
+
     public func download(_ files: [ToolDownload.File], to directory: Path, policy: ExistingFilePolicy) async throws -> [Path] {
         // APFS usually ignores case, so names differing only in case are one file on disk.
         var remotePaths: [String: String] = [:]

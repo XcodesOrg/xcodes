@@ -86,6 +86,8 @@ public struct Shell: Sendable {
     public var mountToolImage: @Sendable (URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.hdiutil, input: "", "attach", "-nobrowse", "-readonly", "-plist", $0.path) }
     public var copyBundle: @Sendable (URL, URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.ditto, $0.path, $1.path) }
     public var verifyAppleCode: @Sendable (URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.codesign, "--verify", "--strict", "-R", "=anchor apple", $0.path) }
+    public var checkPackageSignature: @Sendable (URL) async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.sbin.pkgutil, "--check-signature", $0.path) }
+    public var installPackageAsRoot: @Sendable (URL, String?) async throws -> ProcessOutput = { try await Process.sudoAsync(password: $1, Path.root.usr.sbin.installer, "-pkg", $0.path, "-target", "/") }
 
     public var validateSudoAuthentication: @Sendable () async throws -> ProcessOutput = { try await Process.runAsync(Path.root.usr.bin.sudo, "-nv") }
     public func authenticateSudoerIfNecessaryAsync(passwordInput: @escaping @Sendable () async throws -> String) async throws -> String? {

@@ -16,6 +16,7 @@ public enum ToolError: LocalizedError, Equatable {
     case cannotMount(String)
     case notSignedByApple(String)
     case destinationExists(String)
+    case packageInstallFailed(name: String, detail: String)
 
     public var errorDescription: String? {
         switch self {
@@ -53,6 +54,8 @@ public enum ToolError: LocalizedError, Equatable {
             return "\(name) is not signed by Apple, so nothing was installed."
         case let .destinationExists(path):
             return "\(path) already exists. Use `--force` to move it to the Trash and install again."
+        case let .packageInstallFailed(name, detail):
+            return "Could not install \(name): \(detail)"
         }
     }
 }

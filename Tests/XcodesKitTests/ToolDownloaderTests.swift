@@ -38,6 +38,16 @@ final class ToolDownloaderTests: XCTestCase {
         XCTAssertEqual(try ToolDownloader.fileToInstall(from: item("tool.pkg"), named: nil).filename, "tool.pkg")
     }
 
+    func test_cacheDirectoryMirrorsRemotePath() {
+        let directory = { ToolDownloader.cacheDirectory(for: ToolDownload.File(filename: "french.dmg", remotePath: $0, size: nil)) }
+
+        XCTAssertEqual(
+            ToolDownloader.cacheDirectory(for: ToolDownload.File(filename: "foo.dmg", remotePath: "/Developer_Tools/Foo/foo.dmg", size: nil)),
+            Path.xcodesCaches/"tools/Developer_Tools/Foo"
+        )
+        XCTAssertNotEqual(directory("/a/french.dmg"), directory("/b/french.dmg"))
+    }
+
     func test_installNeedsChoice() throws {
         let item = item("one.dmg", "two.dmg", "notes.pdf")
 
