@@ -114,8 +114,12 @@ public struct ToolInstaller: Sendable {
             .contains { $0.trimmingCharacters(in: .whitespaces) == "Status: signed Apple Software" }
         guard isApple == true else { throw ToolError.notSignedByApple(name) }
 
+        Current.logging.log("Installing \(name)")
         let password = try await Current.shell.authenticateSudoerIfNecessaryAsync {
             Current.logging.log("xcodes requires superuser privileges in order to install \(name).")
+            // Ctrl-C would otherwise kill the process with the image still mounted. Ignored, it just fails the prompt.
+            let interruptHandler = signal(SIGINT, SIG_IGN)
+            defer { signal(SIGINT, interruptHandler) }
             guard let password = Current.shell.readSecureLine(prompt: "macOS User Password: ") else { throw XcodeInstaller.Error.missingSudoerPassword }
             return password + "\n"
         }

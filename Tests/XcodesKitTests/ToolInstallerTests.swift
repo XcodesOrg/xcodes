@@ -383,6 +383,52 @@ final class ToolInstallerTests: XCTestCase {
         XCTAssertTrue(logAtPrompt.value.contains("Kit.PKG"), logAtPrompt.value)
     }
 
+    func test_namesPackageWithCachedSudo() async throws {
+        let events = stubPackageShell()
+        let log = log
+        Current.logging.log = { message in
+            log.append(message + "\n")
+            events.append(message)
+        }
+        let prompts = LockedBox(0)
+        Current.shell.readSecureLine = { _, _ in
+            prompts.increment()
+            return nil
+        }
+        try write("pkg", to: volume/"Kit.pkg")
+
+        _ = try await install()
+
+        XCTAssertEqual(events.value, ["check Kit.pkg", "Installing Kit.pkg", "install Kit.pkg", "unmount"])
+        XCTAssertEqual(prompts.value, 0)
+    }
+
+    func test_promptIgnoresInterruptThenRestores() async throws {
+        let original = signal(SIGINT) { _ in }
+        defer { signal(SIGINT, original) }
+        let before = interruptHandler()
+        let events = stubPackageShell()
+        Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
+        let atPrompt = LockedBox(0)
+        Current.shell.readSecureLine = { _, _ in
+            atPrompt.set(interruptHandler())
+            return nil
+        }
+        try write("pkg", to: volume/"Kit.pkg")
+
+        do {
+            _ = try await install()
+            XCTFail("Expected an error")
+        } catch XcodeInstaller.Error.missingSudoerPassword {
+        } catch {
+            XCTFail("Unexpected error: \(error)")
+        }
+
+        XCTAssertEqual(atPrompt.value, unsafeBitCast(SIG_IGN, to: Int.self))
+        XCTAssertEqual(interruptHandler(), before)
+        XCTAssertEqual(events.value, ["check Kit.pkg", "unmount"])
+    }
+
     func test_failedPackageInstallReportsOutputWithoutPassword() async throws {
         _ = stubPackageShell()
         Current.shell.validateSudoAuthentication = { throw CocoaError(.featureUnsupported) }
@@ -492,4 +538,11 @@ final class ToolInstallerTests: XCTestCase {
             XCTAssertEqual(error as? ToolError, expected, file: file, line: line)
         }
     }
+}
+
+// Reads the disposition without changing it, as an integer because C function pointers cannot be compared.
+private func interruptHandler() -> Int {
+    var current = sigaction()
+    sigaction(SIGINT, nil, &current)
+    return unsafeBitCast(current.__sigaction_u.__sa_handler, to: Int.self)
 }
