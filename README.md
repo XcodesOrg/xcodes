@@ -163,6 +163,23 @@ Install the wanted Runtime (ex. iOS 17.0-beta1)
 xcodes runtimes install "iOS 17.0-beta1"
 ```
 
+### Install other developer tools : 
+
+The `tools` commands cover what else is in Apple's developer downloads besides Xcode and runtimes, such as Icon Composer or Additional Tools for Xcode. Search by words in the name, then download or install by name, or by words that match only one download:
+
+```sh
+xcodes tools list additional tools
+xcodes tools download Additional Tools for Xcode 26
+xcodes tools install Additional Tools for Xcode 26
+xcodes tools install Icon Composer --latest
+```
+
+`--latest` picks the newest matching release, skipping betas and release candidates.
+
+`tools download` saves to `~/Downloads`. `tools install` puts apps and folders in `/Applications`. For either one, you can choose another existing directory with the `--directory` option or the `XCODES_DIRECTORY` environment variable. Packages install wherever Apple's installer puts them and need an administrator password.
+
+Packages and apps are installed only if Apple signed them. Other files that come in a folder are copied without a signature check.
+
 ### `.xcode-version`
 
 We recommend the creation of a `.xcode-version` file to explicitly declare and store the Xcode version to be used by your CI environment as well as your team.
@@ -184,6 +201,7 @@ Read [the proposal](/XCODE_VERSION.md) of `.xcode-version`.
 - `update`: Update the list of available versions of Xcode
 - `version`: Print the version number of xcodes itself
 - `signout`: Clears the stored username and password
+- `tools`: List, download, and install other downloads from Apple's developer site
 
 ### Experimental Unxip - for faster unxipping
 
