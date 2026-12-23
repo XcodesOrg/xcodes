@@ -1,7 +1,7 @@
 import XCTest
 import os
 import Path
-import XcodesCLIKit
+@testable import XcodesCLIKit
 @testable import xcodes
 
 final class ToolsCommandTests: XCTestCase {
@@ -47,6 +47,7 @@ final class ToolsCommandTests: XCTestCase {
         let archive = try XCTUnwrap(Path(url: url))/"Tool.dmg"
         let previous = Current
         defer { Current = previous }
+        Current.files = Files()
         Current.files.trashItem = { $0 }
         let log = Log()
         Current.logging.log = { log.append($0) }

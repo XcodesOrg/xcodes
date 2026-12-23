@@ -310,6 +310,17 @@ final class ToolInstallerTests: XCTestCase {
         XCTAssertEqual(events.value, ["check Kit.PKG"])
     }
 
+    func test_rejectsStatusTextInsideAnotherLine() async throws {
+        let events = stubPackageShell(signature: """
+            Package "Status: signed Apple Software.pkg":
+               Status: signed by a developer certificate issued by Apple for distribution
+            """)
+
+        await assertThrows(.notSignedByApple("Kit.PKG")) { _ = try await self.installBarePackage() }
+
+        XCTAssertEqual(events.value, ["check Kit.PKG"])
+    }
+
     func test_rejectsUnsignedPackage() async throws {
         let events = stubPackageShell()
         Current.shell.checkPackageSignature = { _ in throw CocoaError(.featureUnsupported) }
