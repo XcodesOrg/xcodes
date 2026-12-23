@@ -721,6 +721,7 @@ struct Xcodes: AsyncParsableCommand {
 
                 let downloader = noAria2 ? Downloader.urlSession : Downloader(aria2Path: aria2)
                 let destination = getDirectory(possibleDirectory: directory, default: .environmentDownloads)
+                guard destination.isWritable else { throw ToolError.notWritable(destination.string) }
                 let services = Xcodes.makeServices()
 
                 if sessionOptions.useFastlaneAuth {

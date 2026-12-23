@@ -19,6 +19,8 @@ public enum ToolError: LocalizedError, Equatable {
     case notSignedByApple(String)
     case destinationExists(String)
     case packageInstallFailed(name: String, detail: String)
+    case copyFailed(name: String, detail: String)
+    case notWritable(String)
 
     public var errorDescription: String? {
         switch self {
@@ -64,6 +66,10 @@ public enum ToolError: LocalizedError, Equatable {
             return "\(path) already exists. Use `--force` to move it to the Trash and install again."
         case let .packageInstallFailed(name, detail):
             return "Could not install \(name): \(detail)"
+        case let .copyFailed(name, detail):
+            return "Could not copy \(name): \(detail)"
+        case let .notWritable(path):
+            return "Cannot write to \(path). Choose another directory with `--directory`."
         }
     }
 }

@@ -87,7 +87,7 @@ public struct ToolInstaller: Sendable {
             try await verifyApps(in: [app])
             let destination = directory/app.lastPathComponent
             try await place(at: destination, force: force) { temporary in
-                _ = try await Current.shell.copyBundle(app, temporary.url)
+                try await self.copy(app, to: temporary)
             }
             return .placed(destination)
         case let .folder(entries):
@@ -99,7 +99,7 @@ public struct ToolInstaller: Sendable {
             try await place(at: destination, force: force) { temporary in
                 try Current.files.createDirectory(at: temporary.url, withIntermediateDirectories: true)
                 for entry in entries {
-                    _ = try await Current.shell.copyBundle(entry, (temporary/entry.lastPathComponent).url)
+                    try await self.copy(entry, to: temporary/entry.lastPathComponent)
                 }
             }
             return .placed(destination)
@@ -131,7 +131,15 @@ public struct ToolInstaller: Sendable {
         return .package(name)
     }
 
-    private func failureDetail(_ error: Error, hiding password: String?) -> String {
+    private func copy(_ source: URL, to destination: Path) async throws {
+        do {
+            _ = try await Current.shell.copyBundle(source, destination.url)
+        } catch {
+            throw ToolError.copyFailed(name: source.lastPathComponent, detail: failureDetail(error))
+        }
+    }
+
+    private func failureDetail(_ error: Error, hiding password: String? = nil) -> String {
         var detail = error.localizedDescription
         if let error = error as? ProcessExecutionError {
             let stderr = error.standardError.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -169,6 +177,7 @@ public struct ToolInstaller: Sendable {
         }
 
         try Current.files.createDirectory(at: destination.parent.url, withIntermediateDirectories: true)
+        guard destination.parent.isWritable else { throw ToolError.notWritable(destination.parent.string) }
         let temporary = destination.parent/".\(destination.basename()).xcodes-\(UUID().uuidString)"
         var trashed: URL?
         do {

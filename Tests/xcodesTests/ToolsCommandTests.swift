@@ -97,6 +97,26 @@ final class ToolsCommandTests: XCTestCase {
         XCTAssertEqual(events.take(), ["sign in", "own com.robotsandpencils.xcodes", "own tools", "own a", "download"])
     }
 
+    func test_downloadChecksTheDirectoryBeforeSigningIn() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o555])
+        defer { try? FileManager.default.removeItem(at: url) }
+        let previous = Current
+        defer { Current = previous }
+        let events = Log()
+        stubSignedInSession(events)
+        let command = try XCTUnwrap(Xcodes.parseAsRoot(["tools", "download", "Tool", "--no-aria2", "--directory", url.path]) as? Xcodes.Tools.Download)
+
+        do {
+            try await command.run()
+            XCTFail("Expected an error")
+        } catch {
+            XCTAssertEqual(error as? ToolError, .notWritable(url.path))
+        }
+
+        XCTAssertEqual(events.take(), [])
+    }
+
     func test_archiveIsDeletedOnlyAfterSuccessfulInstall() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

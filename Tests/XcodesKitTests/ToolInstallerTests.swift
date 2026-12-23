@@ -168,20 +168,77 @@ final class ToolInstallerTests: XCTestCase {
         try makeApp(directory/"Tool.app", binary: "old")
         Current.shell.copyBundle = { _, to in
             try FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
-            throw CocoaError(.fileWriteOutOfSpace)
+            throw ProcessExecutionError(process: Process(), terminationStatus: 1, standardOutput: "", standardError: "ditto: No space left on device\n")
         }
 
-        do {
-            _ = try await install(force: true)
-            XCTFail("Expected an error")
-        } catch let error as CocoaError {
-            XCTAssertEqual(error.code, .fileWriteOutOfSpace)
+        await assertThrows(.copyFailed(name: "Tool.app", detail: "ditto: No space left on device")) {
+            _ = try await self.install(force: true)
         }
 
         XCTAssertEqual(try names(directory), ["Tool.app"])
         XCTAssertEqual(try text(directory/"Tool.app/Contents/binary"), "old")
         XCTAssertEqual(trashed.value, [])
         XCTAssertEqual(unmounted.value.count, 1)
+    }
+
+    func test_failedFolderCopyNamesTheItem() async throws {
+        try (volume/"Graphics").mkdir()
+        try (volume/"Utilities").mkdir()
+        Current.shell.copyBundle = { from, to in
+            if from.lastPathComponent == "Utilities" { throw CocoaError(.fileWriteOutOfSpace) }
+            try FileManager.default.copyItem(at: from, to: to)
+            return Shell.processOutputMock
+        }
+
+        await assertThrows(.copyFailed(name: "Utilities", detail: CocoaError(.fileWriteOutOfSpace).localizedDescription)) {
+            _ = try await self.install()
+        }
+
+        XCTAssertEqual(try names(directory), [])
+        XCTAssertEqual(unmounted.value.count, 1)
+    }
+
+    func test_unwritableDirectoryStopsBeforeCopying() async throws {
+        try makeApp(directory/"Tool.app", binary: "old")
+        try makeUnwritable(directory)
+
+        try makeApp(volume/"Tool.app")
+        await assertThrows(.notWritable(directory.string)) { _ = try await self.install(force: true) }
+
+        try makeApp(volume/"Other.app")
+        await assertThrows(.notWritable(directory.string)) { _ = try await self.install("Folder") }
+
+        XCTAssertEqual(copied.value, [])
+        XCTAssertEqual(trashed.value, [])
+        XCTAssertEqual(unmounted.value.count, 2)
+    }
+
+    func test_packageIgnoresAnUnwritableDirectory() async throws {
+        _ = stubPackageShell()
+        try makeUnwritable(directory)
+        try write("pkg", to: volume/"Kit.pkg")
+
+        let fromImage = try await install()
+        let bare = try await installBarePackage()
+
+        XCTAssertEqual(fromImage, .package("Kit.pkg"))
+        XCTAssertEqual(bare, .package("Kit.PKG"))
+    }
+
+    func test_missingDirectoryIsCreated() async throws {
+        try directory.delete()
+        try makeApp(volume/"Tool.app")
+
+        let result = try await install()
+
+        XCTAssertEqual(result, .placed(directory/"Tool.app"))
+    }
+
+    func test_copyErrorMessages() {
+        XCTAssertEqual(ToolError.copyFailed(name: "Tool.app", detail: "ditto: No space left on device").errorDescription,
+                       "Could not copy Tool.app: ditto: No space left on device")
+        XCTAssertEqual(ToolError.notWritable("/Applications").errorDescription,
+                       "Cannot write to /Applications. Choose another directory with `--directory`.")
     }
 
     func test_failedRenameRestoresExisting() async throws {
@@ -505,6 +562,13 @@ final class ToolInstallerTests: XCTestCase {
             options: 0
         )
         return String(decoding: data, as: UTF8.self)
+    }
+
+    private func makeUnwritable(_ directory: Path) throws {
+        try FileManager.default.setAttributes([.posixPermissions: 0o555], ofItemAtPath: directory.string)
+        addTeardownBlock {
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory.string)
+        }
     }
 
     private func makeApp(_ app: Path, binary: String = "new") throws {
