@@ -40,6 +40,40 @@ final class ToolsCommandTests: XCTestCase {
         XCTAssertThrowsError(try Xcodes.parseAsRoot(["tools", "install"]))
     }
 
+    func test_latestFlagParses() throws {
+        let download = try XCTUnwrap(Xcodes.parseAsRoot(["tools", "download", "icon", "composer", "--latest"]) as? Xcodes.Tools.Download)
+        let install = try XCTUnwrap(Xcodes.parseAsRoot(["tools", "install", "icon", "composer", "--latest"]) as? Xcodes.Tools.Install)
+
+        XCTAssertEqual(download.name, ["icon", "composer"])
+        XCTAssertTrue(download.latest)
+        XCTAssertEqual(install.name, ["icon", "composer"])
+        XCTAssertTrue(install.latest)
+        XCTAssertFalse(try XCTUnwrap(Xcodes.parseAsRoot(["tools", "download", "x"]) as? Xcodes.Tools.Download).latest)
+        XCTAssertFalse(try XCTUnwrap(Xcodes.parseAsRoot(["tools", "install", "x"]) as? Xcodes.Tools.Install).latest)
+    }
+
+    func test_chooseItemPrintsTheLatestName() throws {
+        let previous = Current
+        defer { Current = previous }
+        let log = Log()
+        Current.logging.log = { log.append($0) }
+        let json = #"""
+            {"resultCode": 0, "downloads": [
+                {"name": "Icon Composer 27", "files": [{"remotePath": "/a/b.dmg"}]},
+                {"name": "Icon Composer 27.3", "files": [{"remotePath": "/a/c.dmg"}]}
+            ]}
+            """#
+        let catalog = try ToolCatalog(data: Data(json.utf8))
+
+        let latest = try Xcodes.Tools.chooseItem(from: catalog, words: ["icon", "composer"], latest: true)
+        XCTAssertEqual(latest.name, "Icon Composer 27.3")
+        XCTAssertEqual(log.take(), ["Latest release: Icon Composer 27.3"])
+
+        XCTAssertEqual(try Xcodes.Tools.chooseItem(from: catalog, words: ["Icon", "Composer", "27"], latest: false).name, "Icon Composer 27")
+        XCTAssertThrowsError(try Xcodes.Tools.chooseItem(from: catalog, words: ["icon", "composer"], latest: false))
+        XCTAssertEqual(log.take(), [])
+    }
+
     func test_archiveIsDeletedOnlyAfterSuccessfulInstall() async throws {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)

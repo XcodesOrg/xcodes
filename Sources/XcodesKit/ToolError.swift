@@ -4,6 +4,8 @@ public enum ToolError: LocalizedError, Equatable {
     case catalogUnavailable(String)
     case noMatch(String)
     case ambiguous(query: String, names: [String])
+    case severalProducts(query: String, products: [String])
+    case onlyPrereleases(query: String, names: [String])
     case useInstallCommand(String)
     case useRuntimesCommand(String)
     case noSuchFile(String, available: [String])
@@ -26,7 +28,13 @@ public enum ToolError: LocalizedError, Equatable {
             return "No downloads match \"\(query)\". Run `xcodes tools` to see what is available."
         case let .ambiguous(query, names):
             let list = names.map { "  \($0)" }.joined(separator: "\n")
-            return "\"\(query)\" matches \(names.count) downloads. Use one of these names:\n\(list)"
+            return "\"\(query)\" matches \(names.count) downloads. Use one of these names:\n\(list)\nOr add --latest to choose the newest release."
+        case let .severalProducts(query, products):
+            let list = products.map { "  \($0)" }.joined(separator: "\n")
+            return "\"\(query)\" matches more than one product. Use one of these product names:\n\(list)"
+        case let .onlyPrereleases(query, names):
+            let list = names.map { "  \($0)" }.joined(separator: "\n")
+            return "Only prereleases match \"\(query)\". To get one, use its name without --latest:\n\(list)"
         case let .useInstallCommand(name):
             return "\"\(name)\" is a version of Xcode. Use `xcodes install` instead."
         case let .useRuntimesCommand(name):

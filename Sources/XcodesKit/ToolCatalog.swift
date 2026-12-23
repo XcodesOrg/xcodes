@@ -65,6 +65,38 @@ public struct ToolCatalog: Sendable {
         throw ToolError.noMatch(name)
     }
 
+    /// The newest release among the matches, skipping prereleases.
+    public func latestItem(matching query: String) throws -> ToolDownload {
+        let wanted = sanitized(query)
+        guard !wanted.isEmpty else { throw ToolError.noMatch(query) }
+
+        var found = search(wanted).map { (item: $0, release: ToolRelease(name: $0.name)) }
+        if found.isEmpty {
+            if let hidden = matches(wanted, in: hiddenItems).first { throw redirect(for: hidden) }
+            throw ToolError.noMatch(query)
+        }
+
+        // Narrowed before dropping prereleases, so a product that only has betas does not give way to another.
+        let named = found.filter { $0.release.product.caseInsensitiveCompare(wanted) == .orderedSame }
+        if !named.isEmpty { found = named }
+
+        let released = found.filter { !$0.release.isPrerelease }
+        guard var newest = released.first else {
+            throw ToolError.onlyPrereleases(query: query, names: found.map(\.item.name))
+        }
+
+        let products = Dictionary(released.map { ($0.release.product.lowercased(), $0.release.product) }) { first, _ in first }
+        guard products.count == 1 else {
+            throw ToolError.severalProducts(query: query, products: products.values.sorted())
+        }
+
+        // Matches are newest date first, so only a higher version replaces one, and dates break ties.
+        for candidate in released where newest.release.isOlder(than: candidate.release) {
+            newest = candidate
+        }
+        return newest.item
+    }
+
     public static func fetch(sessionService: AppleSessionService) async throws -> ToolCatalog {
         try await sessionService.loginIfNeeded()
         let (data, _) = try await Current.network.data(for: URLRequest.developerDownloads)

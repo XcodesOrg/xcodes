@@ -666,18 +666,30 @@ struct Xcodes: AsyncParsableCommand {
             defaultSubcommand: List.self
         )
 
+        static func chooseItem(from catalog: ToolCatalog, words: [String], latest: Bool) throws -> ToolDownload {
+            let query = words.joined(separator: " ")
+            guard latest else { return try catalog.item(named: query) }
+            let item = try catalog.latestItem(matching: query)
+            Current.logging.log("Latest release: \(item.name)")
+            return item
+        }
+
         struct Download: AsyncParsableCommand {
             static let configuration = CommandConfiguration(
                 abstract: "Download the files of one item",
                 discussion: """
                             EXAMPLES:
                               xcodes tools download Additional Tools for Xcode 26
+                              xcodes tools download Additional Tools for Xcode --latest
                               xcodes tools download <name> --file <filename> --directory ~/Archive
                             """
             )
 
             @Argument(help: "The name of the download, or words from it that match only one")
             var name: [String]
+
+            @Flag(help: "Choose the newest release that matches, skipping betas and release candidates.")
+            var latest = false
 
             @Option(help: "Only download the file with this name.")
             var file: String?
@@ -712,7 +724,7 @@ struct Xcodes: AsyncParsableCommand {
 
                 // Fetched even when nothing needs listing: the response sets the cookie that authorizes the download.
                 let catalog = try await ToolCatalog.fetch(sessionService: services.sessionService)
-                let item = try catalog.item(named: name.joined(separator: " "))
+                let item = try Tools.chooseItem(from: catalog, words: name, latest: latest)
                 let files = try ToolDownloader.filesToDownload(from: item, named: file)
                 let paths = try await ToolDownloader(downloader: downloader).download(files, to: destination, policy: .stop)
                 paths.forEach { Current.logging.log("Saved \($0.string)") }
@@ -727,12 +739,16 @@ struct Xcodes: AsyncParsableCommand {
 
                             EXAMPLES:
                               xcodes tools install Additional Tools for Xcode 26
+                              xcodes tools install Icon Composer --latest
                               xcodes tools install <name> --file <filename> --force
                             """
             )
 
             @Argument(help: "The name of the download, or words from it that match only one")
             var name: [String]
+
+            @Flag(help: "Choose the newest release that matches, skipping betas and release candidates.")
+            var latest = false
 
             @Option(help: "Install the file with this name.")
             var file: String?
@@ -772,7 +788,7 @@ struct Xcodes: AsyncParsableCommand {
                 }
 
                 let catalog = try await ToolCatalog.fetch(sessionService: services.sessionService)
-                let item = try catalog.item(named: name.joined(separator: " "))
+                let item = try Tools.chooseItem(from: catalog, words: name, latest: latest)
                 let file = try ToolDownloader.fileToInstall(from: item, named: file)
                 let cache = ToolDownloader.cacheDirectory(for: file)
                 let archive = cache/file.filename

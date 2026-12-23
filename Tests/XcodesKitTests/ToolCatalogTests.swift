@@ -156,7 +156,7 @@ final class ToolCatalogTests: XCTestCase {
         )
         XCTAssertEqual(
             ToolError.ambiguous(query: "additional", names: ["A", "B"]).errorDescription,
-            "\"additional\" matches 2 downloads. Use one of these names:\n  A\n  B"
+            "\"additional\" matches 2 downloads. Use one of these names:\n  A\n  B\nOr add --latest to choose the newest release."
         )
     }
 
@@ -178,6 +178,90 @@ final class ToolCatalogTests: XCTestCase {
         assertThrows(try catalog.item(named: "Xcode 27.3"), .useInstallCommand("Xcode 27.3"))
         assertThrows(try catalog.item(named: "iOS 17 Simulator Runtime"), .useRuntimesCommand("iOS 17 Simulator Runtime"))
         assertThrows(try catalog.item(named: "simulator"), .useRuntimesCommand("iOS 17 Simulator Runtime"))
+    }
+
+    func test_latestComparesVersionsNotDates() throws {
+        let catalog = try releases(("Icon Composer 27", "01/02/22 08:00"), ("Icon Composer 27.3", "01/02/23 08:00"), ("Icon Composer 1.6", "01/02/26 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "icon composer").name, "Icon Composer 27.3")
+    }
+
+    func test_latestComparesNumerically() throws {
+        let catalog = try releases(("Kit 13.4", "01/02/23 08:00"), ("Kit 13.10", "01/02/22 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "kit").name, "Kit 13.10")
+    }
+
+    func test_latestPadsVersionsWithZeros() throws {
+        let catalog = try releases(("Kit 27.0", "01/02/22 08:00"), ("Kit 27", "01/02/23 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "kit").name, "Kit 27")
+    }
+
+    func test_latestSkipsPrereleases() throws {
+        let catalog = try releases(("Kit 27.3 beta", "01/02/23 08:00"), ("Kit 27.2", "01/02/22 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "kit").name, "Kit 27.2")
+    }
+
+    func test_latestPrefersProductEqualToQuery() throws {
+        let catalog = try releases(("Metal Shader Converter 2.0", "01/02/22 08:00"), ("Metal Shader Converter for Windows 3.0", "01/02/23 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: " metal  shader converter ").name, "Metal Shader Converter 2.0")
+    }
+
+    func test_latestStopsAtSeveralProducts() throws {
+        let catalog = try releases(("Reality Composer Pro 2", "01/02/23 08:00"), ("Icon Composer 27", "01/02/22 08:00"), ("icon composer 26", "01/02/21 08:00"))
+
+        assertThrows(
+            try catalog.latestItem(matching: "composer"),
+            .severalProducts(query: "composer", products: ["Icon Composer", "Reality Composer Pro"])
+        )
+        XCTAssertEqual(
+            ToolError.severalProducts(query: "c", products: ["A", "B"]).errorDescription,
+            "\"c\" matches more than one product. Use one of these product names:\n  A\n  B"
+        )
+    }
+
+    func test_latestOnlyPrereleases() throws {
+        let catalog = try releases(("Kit 2 beta", "01/02/23 08:00"), ("Kit 1 RC", "01/02/22 08:00"))
+
+        assertThrows(
+            try catalog.latestItem(matching: "kit"),
+            .onlyPrereleases(query: "kit", names: ["Kit 2 beta", "Kit 1 RC"])
+        )
+        XCTAssertEqual(
+            ToolError.onlyPrereleases(query: "k", names: ["A", "B"]).errorDescription,
+            "Only prereleases match \"k\". To get one, use its name without --latest:\n  A\n  B"
+        )
+    }
+
+    func test_latestDoesNotFallBackFromAPrereleaseOnlyProduct() throws {
+        let catalog = try releases(("Converter 2 beta", "01/02/23 08:00"), ("Converter for Windows 1", "01/02/22 08:00"))
+
+        assertThrows(
+            try catalog.latestItem(matching: "converter"),
+            .onlyPrereleases(query: "converter", names: ["Converter 2 beta"])
+        )
+    }
+
+    func test_latestNoMatchAndHidden() throws {
+        let catalog = try releases(("Xcode 27.3", "01/02/23 08:00"), ("iOS 17 Simulator Runtime", "01/02/22 08:00"))
+
+        assertThrows(try catalog.latestItem(matching: "nope"), .noMatch("nope"))
+        assertThrows(try catalog.latestItem(matching: " "), .noMatch(" "))
+        assertThrows(try catalog.latestItem(matching: "xcode"), .useInstallCommand("Xcode 27.3"))
+        assertThrows(try catalog.latestItem(matching: "simulator"), .useRuntimesCommand("iOS 17 Simulator Runtime"))
+    }
+
+    func test_latestBreaksTiesByDate() throws {
+        let catalog = try releases(("Kernel Debug Kit 14.1 build 23B74", "01/02/22 08:00"), ("Kernel Debug Kit 14.1 build 23B81", "01/02/23 08:00"))
+
+        XCTAssertEqual(try catalog.latestItem(matching: "kernel debug kit").name, "Kernel Debug Kit 14.1 build 23B81")
+    }
+
+    private func releases(_ items: (name: String, date: String)...) throws -> ToolCatalog {
+        try ToolCatalog(data: catalog(items.map { item($0.name, date: $0.date) }.joined(separator: ",")))
     }
 
     private func catalog(_ downloads: String, resultCode: Int = 0) -> Data {
