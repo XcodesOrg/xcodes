@@ -116,7 +116,7 @@ public struct ToolDownloader: Sendable {
 
     private func fetchFile(_ file: ToolDownload.File, to destination: Path) async throws -> Path {
         if Current.shell.isatty() {
-            // The progress line below moves up and overwrites this one.
+            // Stays blank: the progress line overwrites a second blank line, which Downloader prints.
             Current.logging.log("")
         } else {
             Current.logging.log("Downloading \(file.filename)")

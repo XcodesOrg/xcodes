@@ -51,25 +51,35 @@ public enum Downloader: Sendable {
     }
 
     private func withUrlSession(url: URL, to destination: Path, progressChanged: @escaping @Sendable (Progress) -> Void) async throws -> URL {
-        try await archiveDownloadStrategyService().download(
-            url: url,
-            destination: destination,
-            downloader: .urlSession,
-            resumeDataPath: resumeDataPath(for: destination),
-            progressChanged: progressChanged
-        )
+        do {
+            return try await archiveDownloadStrategyService().download(
+                url: url,
+                destination: destination,
+                downloader: .urlSession,
+                resumeDataPath: resumeDataPath(for: destination),
+                progressChanged: progressChanged
+            )
+        } catch let error as XcodeInstaller.Error {
+            if case .unsuccessfulResponse = error {
+                // The next run would take the page for a finished archive, or resume into the same response.
+                try? Current.files.removeItem(at: destination.url)
+                try? Current.files.removeItem(at: resumeDataPath(for: destination).url)
+            }
+            throw error
+        }
     }
 
     private func resumeDataPath(for destination: Path) -> Path {
         destination.parent/(destination.basename() + ".resumedata")
     }
 
-    private static func shouldRetryDownloadError(_ error: Error) -> Bool {
-        if case XcodeInstaller.Error.unauthorized = error {
+    static func shouldRetryDownloadError(_ error: Error) -> Bool {
+        switch error {
+        case XcodeInstaller.Error.unauthorized, XcodeInstaller.Error.unsuccessfulResponse:
             return false
+        default:
+            return true
         }
-
-        return true
     }
 
     private var archiveDownloadService: ArchiveDownloadService {
@@ -93,6 +103,9 @@ public enum Downloader: Sendable {
                     response,
                     unauthorizedError: { XcodeInstaller.Error.unauthorized }
                 )
+                if let statusCode = (response as? HTTPURLResponse)?.statusCode, !(200..<300).contains(statusCode) {
+                    throw XcodeInstaller.Error.unsuccessfulResponse(statusCode: statusCode)
+                }
             }
         )
     }

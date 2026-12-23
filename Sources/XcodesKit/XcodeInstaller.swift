@@ -27,6 +27,7 @@ public final class XcodeInstaller: Sendable {
         case invalidVersion(String)
         case versionNotInstalled(Version)
         case unauthorized
+        case unsuccessfulResponse(statusCode: Int)
 
         public var errorDescription: String? {
             switch self {
@@ -79,6 +80,8 @@ public final class XcodeInstaller: Sendable {
                         1. Apple Developer Terms and Conditions were not accepted at https://developer.apple.com/
                         2. Apple ID authorization was revoked for some other reason
                        """
+            case let .unsuccessfulResponse(statusCode):
+                return "The download failed because the server returned HTTP status \(statusCode). Try again later."
             }
         }
     }

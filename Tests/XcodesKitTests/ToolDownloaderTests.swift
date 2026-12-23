@@ -239,6 +239,67 @@ final class ToolDownloaderTests: XCTestCase {
         XCTAssertFalse((directory/"tool.dmg").exists)
     }
 
+    func test_successfulResponsesAreDownloads() async throws {
+        for status in [200, 206] {
+            stubResponse(status: status)
+
+            let paths = try await ToolDownloader(downloader: .urlSession).download([file("\(status).dmg", size: 6)], to: directory, policy: .stop)
+
+            XCTAssertEqual(paths, [directory/"\(status).dmg"])
+            XCTAssertEqual(try contents(paths[0]), "<html>")
+        }
+    }
+
+    func test_errorPagesAreRemovedWithoutRetrying() async throws {
+        let cases: [(status: Int, page: String, error: XcodeInstaller.Error)] = [
+            (404, "tool.dmg", .unsuccessfulResponse(statusCode: 404)),
+            (503, "tool.dmg", .unsuccessfulResponse(statusCode: 503)),
+            (200, "unauthorized", .unauthorized),
+            (403, "unauthorized", .unauthorized),
+        ]
+        for (status, page, expected) in cases {
+            let attempts = stubResponse(status: status, page: page)
+
+            do {
+                _ = try await ToolDownloader(downloader: .urlSession).download([file("tool.dmg", size: 6)], to: directory, policy: .stop)
+                XCTFail("Expected an error for \(status)")
+            } catch {
+                XCTAssertEqual(error as? XcodeInstaller.Error, expected)
+            }
+
+            XCTAssertEqual(attempts.value, 1, "\(status)")
+            XCTAssertFalse((directory/"tool.dmg").exists, "\(status)")
+        }
+    }
+
+    func test_errorResponsesAreNotRetried() {
+        XCTAssertFalse(Downloader.shouldRetryDownloadError(XcodeInstaller.Error.unsuccessfulResponse(statusCode: 503)))
+        XCTAssertFalse(Downloader.shouldRetryDownloadError(XcodeInstaller.Error.unauthorized))
+        XCTAssertTrue(Downloader.shouldRetryDownloadError(URLError(.networkConnectionLost)))
+    }
+
+    // Called directly because Xcode and runtime downloads would take a leftover page for a finished archive.
+    func test_downloaderLeavesNothingAfterAnErrorResponse() async throws {
+        let destination = directory/"Xcode.xip"
+        let resumeData = try write("resume", to: "Xcode.xip.resumedata")
+        stubResponse(status: 503)
+
+        do {
+            _ = try await Downloader.urlSession.download(url: file("Xcode.xip").url, to: destination) { _ in }
+            XCTFail("Expected an error")
+        } catch {
+            XCTAssertEqual(error as? XcodeInstaller.Error, .unsuccessfulResponse(statusCode: 503))
+        }
+
+        XCTAssertFalse(destination.exists)
+        XCTAssertFalse(resumeData.exists)
+    }
+
+    func test_errorResponseNamesTheStatus() {
+        XCTAssertEqual(XcodeInstaller.Error.unsuccessfulResponse(statusCode: 503).errorDescription,
+                       "The download failed because the server returned HTTP status 503. Try again later.")
+    }
+
     func test_unauthorizedResumeKeepsPartial() async throws {
         let existing = try write("part", to: "tool.dmg")
         try write("control", to: "tool.dmg.aria2")
@@ -290,6 +351,21 @@ final class ToolDownloaderTests: XCTestCase {
             try Data(text.utf8).write(to: destination.url)
             return destination.url
         }
+    }
+
+    // Like URLSession, saves whatever body arrives, whatever the status.
+    @discardableResult
+    private func stubResponse(status: Int, page: String = "tool.dmg") -> LockedBox<Int> {
+        let attempts = LockedBox(0)
+        Current.network.downloadTask = { request, destination, _ in
+            attempts.increment()
+            return (Progress(), Task {
+                try Data("<html>".utf8).write(to: destination)
+                let url = request.url!.deletingLastPathComponent().appendingPathComponent(page)
+                return (destination, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
+            })
+        }
+        return attempts
     }
 
     @discardableResult
