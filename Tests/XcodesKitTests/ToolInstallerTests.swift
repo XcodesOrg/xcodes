@@ -184,6 +184,69 @@ final class ToolInstallerTests: XCTestCase {
         XCTAssertEqual(unmounted.value.count, 1)
     }
 
+    func test_failedRenameRestoresExisting() async throws {
+        try makeApp(volume/"Tool.app")
+        try makeApp(directory/"Tool.app", binary: "old")
+        let moves = LockedBox(0)
+        Current.files.moveItem = { from, to in
+            if moves.increment() == 1 { throw CocoaError(.fileWriteNoPermission) }
+            try FileManager.default.moveItem(at: from, to: to)
+        }
+
+        do {
+            _ = try await install(force: true)
+            XCTFail("Expected an error")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileWriteNoPermission)
+        }
+
+        XCTAssertEqual(try names(directory), ["Tool.app"])
+        XCTAssertEqual(try text(directory/"Tool.app/Contents/binary"), "old")
+        XCTAssertEqual(try names(root/"Trash"), [])
+        XCTAssertEqual(unmounted.value.count, 1)
+    }
+
+    func test_failedRestoreNamesTrashPath() async throws {
+        try makeApp(volume/"Tool.app")
+        try makeApp(directory/"Tool.app", binary: "old")
+        Current.files.moveItem = { from, _ in
+            throw CocoaError(from.lastPathComponent.hasPrefix(".") ? .fileWriteNoPermission : .fileWriteUnknown)
+        }
+
+        do {
+            _ = try await install(force: true)
+            XCTFail("Expected an error")
+        } catch let error as CocoaError {
+            XCTAssertEqual(error.code, .fileWriteNoPermission)
+        }
+
+        XCTAssertTrue(log.value.contains("Warning"), log.value)
+        XCTAssertTrue(log.value.contains((root/"Trash/Tool.app").string), log.value)
+        XCTAssertEqual(try text(root/"Trash/Tool.app/Contents/binary"), "old")
+        XCTAssertEqual(try names(directory), [])
+    }
+
+    func test_refusesToPlaceXcode() async throws {
+        let names = ["Xcode.app", "xcode-27.3.0.app", "Xcode_27.app"]
+        for name in names {
+            try makeApp(volume/name)
+            try makeApp(directory/name, binary: "old")
+            for force in [false, true] {
+                await assertThrows(.useInstallCommand(name)) { _ = try await self.install(force: force) }
+            }
+            XCTAssertEqual(try text(directory/name/"Contents/binary"), "old")
+            try (volume/name).delete()
+        }
+        XCTAssertEqual(verified.value, [])
+        XCTAssertEqual(copied.value, [])
+        XCTAssertEqual(trashed.value, [])
+        XCTAssertEqual(unmounted.value.count, names.count * 2)
+
+        try makeApp(volume/"XcodeHelper.app")
+        let result = try await install()
+        XCTAssertEqual(result, .placed(directory/"XcodeHelper.app"))
+    }
+
     func test_mountFailure() async throws {
         let plist = try plist(mountPoint: nil)
         let mounts: [@Sendable (URL) async throws -> ProcessOutput] = [

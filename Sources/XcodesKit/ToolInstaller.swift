@@ -77,6 +77,10 @@ public struct ToolInstaller: Sendable {
         case .package:
             throw ToolError.notInstallable(itemName)
         case let .app(app):
+            let appName = app.lastPathComponent.lowercased()
+            if appName == "xcode.app" || appName.hasPrefix("xcode-") || appName.hasPrefix("xcode_") {
+                throw ToolError.useInstallCommand(app.lastPathComponent)
+            }
             try await verifyApps(in: [app])
             let destination = directory/app.lastPathComponent
             try await place(at: destination, force: force) { temporary in
@@ -126,15 +130,27 @@ public struct ToolInstaller: Sendable {
 
         try Current.files.createDirectory(at: destination.parent.url, withIntermediateDirectories: true)
         let temporary = destination.parent/".\(destination.basename()).xcodes-\(UUID().uuidString)"
+        var trashed: URL?
         do {
             try await copy(temporary)
             if exists {
-                try Current.files.trashItem(at: destination.url)
+                trashed = try Current.files.trashItem(at: destination.url)
             }
             try Current.files.moveItem(at: temporary.url, to: destination.url)
         } catch {
+            if let trashed {
+                restore(trashed, to: destination)
+            }
             try? Current.files.removeItem(at: temporary.url)
             throw error
+        }
+    }
+
+    private func restore(_ trashed: URL, to destination: Path) {
+        do {
+            try Current.files.moveItem(at: trashed, to: destination.url)
+        } catch {
+            Current.logging.log("Warning: could not put \(destination.string) back. It is in the Trash at \(trashed.path): \(error.localizedDescription)")
         }
     }
 }
