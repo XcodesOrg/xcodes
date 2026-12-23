@@ -107,8 +107,10 @@ public struct ToolDownloader: Sendable {
                 }
             }
         } catch XcodeInstaller.Error.unauthorized {
-            // Apple's error page was saved under the file's name.
-            try? Current.files.removeItem(at: destination.url)
+            // Apple's error page was saved under the file's name, unless a control file marks it as a real partial.
+            if !Current.files.fileExistsAtPath(controlFile(for: destination).string) {
+                try? Current.files.removeItem(at: destination.url)
+            }
             throw XcodeInstaller.Error.unauthorized
         }
 

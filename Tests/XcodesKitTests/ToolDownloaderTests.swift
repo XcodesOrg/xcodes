@@ -50,10 +50,11 @@ final class ToolDownloaderTests: XCTestCase {
     func test_installRejectsOtherTypes() {
         let item = item("tool.zip", "notes.pdf")
 
-        for name in [nil, "notes.pdf"] {
-            assertThrows(.notInstallable("Tool")) {
-                _ = try ToolDownloader.fileToInstall(from: item, named: name)
-            }
+        assertThrows(.notInstallable("Tool")) {
+            _ = try ToolDownloader.fileToInstall(from: item, named: nil)
+        }
+        assertThrows(.notInstallable("Tool")) {
+            _ = try ToolDownloader.fileToInstall(from: self.item("tool.dmg", "notes.pdf"), named: "notes.pdf")
         }
     }
 
@@ -170,6 +171,21 @@ final class ToolDownloaderTests: XCTestCase {
         } catch XcodeInstaller.Error.unauthorized {
         }
         XCTAssertFalse((directory/"tool.dmg").exists)
+    }
+
+    func test_unauthorizedResumeKeepsPartial() async throws {
+        let existing = try write("part", to: "tool.dmg")
+        try write("control", to: "tool.dmg.aria2")
+        let downloader = ToolDownloader(usesAria2: true) { _, _, _ in
+            throw XcodeInstaller.Error.unauthorized
+        }
+
+        do {
+            _ = try await downloader.download([file("tool.dmg", size: 4)], to: directory, policy: .stop)
+            XCTFail("Expected an error")
+        } catch XcodeInstaller.Error.unauthorized {
+        }
+        XCTAssertEqual(try contents(existing), "part")
     }
 
     func test_otherFailureKeepsPartial() async throws {
