@@ -70,7 +70,7 @@ enum TwoFactorAuthentication {
             try await submitDeviceCode(authOptions: authOptions, sessionData: sessionData, dependencies: dependencies)
         // A physical security key is required, which the CLI has never supported (1.6.x threw here too).
         case .securityKey:
-            throw XcodesKitError("This account requires a hardware security key for authentication, which xcodes does not support on the command line. Use the Xcodes app to sign in with a security key.")
+            throw XcodesKitError("This account requires a hardware security key for authentication, which the xcodes command line tool does not support. Sign in with a security key in the XcodesApp GUI (https://github.com/XcodesOrg/XcodesApp), then run this command again.")
         }
     }
 
